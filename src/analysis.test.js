@@ -101,6 +101,8 @@ test('the ownerless check alerts with times only, and stays silent when the read
         return query.match(/created_at=gte.([^&]+)/)[1];
     };
     assert.equal(await sinceOf(null), '2026-11-11T10:00:00.000Z');
+    // frequent runs must not overlap, or the same message is alerted again and again
+    assert.equal(await sinceOf(Date.parse('2026-11-11T10:25:00Z')), '2026-11-11T10:25:00.000Z');
     assert.equal(await sinceOf(Date.parse('2026-11-11T03:00:00Z')), '2026-11-11T03:00:00.000Z');
     assert.equal(await sinceOf(Date.parse('2026-11-01T00:00:00Z')), '2026-11-10T10:30:00.000Z');
     const failed = await run(() => { throw new Error('x'); });
