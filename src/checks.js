@@ -1,4 +1,4 @@
-import { classifyClick, groupClicks, providerSuspicion, silentClients, israelParts, LATE_MS } from './analysis.js';
+import { classifyClick, groupClicks, providerSuspicion, silentClients, ownerlessSms, israelParts, LATE_MS } from './analysis.js';
 
 async function timed(url, timeoutMs, fetchImpl) {
     const t0 = Date.now();
@@ -7,6 +7,10 @@ async function timed(url, timeoutMs, fetchImpl) {
 }
 
 const mask = (email) => String(email).replace(/^(.).*(@.*)$/, '$1***$2');
+const clock = (iso) => {
+    const p = israelParts(new Date(iso));
+    return `${String(p.hour).padStart(2, '0')}:${String(p.minute).padStart(2, '0')}`;
+};
 
 /**
  * Each check -> { key, name, ok, detail, critical }.  critical = immediate alert (Telegram + email).
@@ -74,6 +78,16 @@ export async function runChecks({ env, db, now = new Date(), fetchImpl = fetch }
         add('webhook', 'הודעות נכנסות (וובהוק/מייל)', !quiet, quiet ? `לא הגיעה אף הודעה כבר ${ageH.toFixed(1)} שעות בשעות עבודה` : ageH == null ? 'אין הודעות עדיין' : `הודעה אחרונה לפני ${ageH.toFixed(1)} שעות`);
     } catch (e) {
         add('webhook', 'הודעות נכנסות (וובהוק/מייל)', true, `לא נבדק (${e.message})`);
+    }
+
+    // 5b. Messages with no owner: saved, but in nobody's portal. Only times are read, never numbers or text.
+    try {
+        const since = new Date(now.getTime() - 30 * 60_000).toISOString();
+        const rows = ownerlessSms(await db.select('sms_logs', `select=user_id,created_at&user_id=is.null&created_at=gte.${since}&order=created_at.desc`, { max: 200 }));
+        const times = rows.slice(0, 5).map((r) => clock(r.created_at)).reverse().join(', ');
+        add('orphan_sms', 'הודעות שלא מופיעות באף פורטל', rows.length === 0, rows.length ? `${rows.length} ב-30 הדקות האחרונות (${rows.length > 5 ? 'האחרונות: ' : ''}${times}). כדאי לבדוק שהמספר / המייל מוגדרים נכון במוסד` : 'לא נמצאו ב-30 הדקות האחרונות');
+    } catch {
+        // Not added on a failed read, so an open alert is not wrongly reported as fixed.
     }
 
     // 6. Code timing from otp_events (needs migration 26 + new server)

@@ -1,4 +1,4 @@
-import { israelParts, summarize } from './analysis.js';
+import { israelParts, summarize, ownerlessSms } from './analysis.js';
 
 const sec = (ms) => (ms == null ? '—' : `${Math.round(ms / 1000)} שניות`);
 const BAD = ['arrived_not_delivered', 'not_arrived', 'arrived_after_left']; // real failures: no code was handed over
@@ -33,8 +33,12 @@ export function buildReport({ title, events, smsLogs, clients, devices, checks, 
         lines.push('');
     }
 
+    const orphans = ownerlessSms(smsLogs).length;
+    const orphanLine = `👻 הגיעו ולא מופיעות באף פורטל: ${orphans}`;
+
     if (!events.length) {
         lines.push(`הודעות שהגיעו למערכת: ${smsLogs.length}`);
+        if (orphans) lines.push(orphanLine);
         lines.push('אין עדיין נתוני לחיצות לתקופה הזאת.');
         return lines.join('\n');
     }
@@ -65,6 +69,7 @@ export function buildReport({ title, events, smsLogs, clients, devices, checks, 
     if (s.parkedClicks) lines.push(`🔀 קוד שהועבר ללחיצה קודמת (כלל "התור" פעל): ${s.parkedClicks} לחיצות`);
     if (s.abortedRequests) lines.push(`🚪 בקשות שהדפדפן עזב באמצע ההמתנה: ${s.abortedRequests}`);
     lines.push(`📩 הודעות שהגיעו למערכת בתקופה: ${smsLogs.length}`);
+    if (orphans) lines.push(orphanLine);
 
     const nameOf = new Map(clients.map((c) => [c.id, c.name]));
     const byClient = new Map();
@@ -119,7 +124,8 @@ export function buildReport({ title, events, smsLogs, clients, devices, checks, 
             lines.push(`   • ${hhmm(r.clickAt)} — ${devName.get(r.deviceId) || 'מכשיר לא מזוהה'} (${nameOf.get(r.clientId) || 'לא ידוע'}): ${KIND_TEXT[r.kind]}`);
         }
     }
-    if (problems) lines.push('', 'ℹ️ "לא הגיעה הודעה" אומר שהמערכת לא קיבלה שום הודעה (לא בוובהוק ולא במייל) סביב הלחיצה.');
+    if (problems) lines.push('', 'ℹ️ "לא הגיעה הודעה" אומר שהמערכת לא קיבלה הודעה של הלקוח הזה (לא בוובהוק ולא במייל) סביב הלחיצה.');
+    if (orphans && s.tally.not_arrived) lines.push('ℹ️ בתקופה הזאת היו הודעות בלי בעלים, וייתכן שחלק מה"לא הגיעה" הן בעצם הודעות כאלה.');
     return lines.join('\n');
 }
 

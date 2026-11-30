@@ -69,6 +69,15 @@ export function classifyClick(click, smsLogs, now = Date.now()) {
     return 'arrived_not_delivered';
 }
 
+/**
+ * Messages that reached us but have no owner (unknown number / unresolved mailbox):
+ * they are saved, yet no customer sees them in the portal's "recent messages".
+ * Rows must have been read WITH the user_id column.
+ */
+export function ownerlessSms(smsLogs) {
+    return smsLogs.filter((s) => s.user_id === null);
+}
+
 export function percentile(values, p) {
     const v = values.filter((x) => Number.isFinite(x)).sort((a, b) => a - b);
     if (!v.length) return null;

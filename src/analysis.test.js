@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { classifyClick, groupClicks, providerSuspicion, silentClients, summarize } from './analysis.js';
 import { buildReport, splitMessage } from './report.js';
+import { runChecks } from './checks.js';
 
 const T0 = Date.parse('2026-11-12T10:00:00Z');
 const iso = (ms) => new Date(ms).toISOString();
@@ -58,6 +59,38 @@ test('report has counts, per-client lines, and never contains codes or phone num
     assert.match(text, /1 מתוך 2 בקשות קוד קיבלו קוד/);
     assert.doesNotMatch(text, /\b\d{6}\b/);
     assert.equal(summarize({ events, smsLogs: [], now: T0 + 3600_000 }).total, 2);
+});
+
+test('ownerless messages are counted in the report, only when there are any', () => {
+    const base = { title: 't', events: [ev({})], clients: [], devices: [], checks: [], now: T0 + 900_000 };
+    const withOrphans = buildReport({ ...base, smsLogs: [{ user_id: null, created_at: iso(T0) }, { user_id: 'u1', created_at: iso(T0) }] });
+    assert.match(withOrphans, /לא מופיעות באף פורטל: 1/);
+    assert.match(buildReport({ ...base, events: [], smsLogs: [{ user_id: null, created_at: iso(T0) }] }), /לא מופיעות באף פורטל: 1/);
+    assert.doesNotMatch(buildReport({ ...base, smsLogs: [{ user_id: 'u1', created_at: iso(T0) }] }), /לא מופיעות באף פורטל/);
+});
+
+test('the ownerless check alerts with times only, and stays silent when the read fails', async () => {
+    const run = (orphanRows) =>
+        runChecks({
+            env: {},
+            now: new Date('2026-11-11T10:30:00Z'),
+            fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ status: 'ok', checks: {} }) }),
+            db: {
+                select: async (table, query) => {
+                    if (!query.includes('user_id=is.null')) return [];
+                    assert.equal(query.includes('otp_code'), false);
+                    assert.equal(query.includes('virtual_number'), false);
+                    return orphanRows();
+                },
+            },
+        });
+    const found = (await run(() => [{ user_id: null, created_at: '2026-11-11T10:21:00Z' }, { user_id: null, created_at: '2026-11-11T10:14:00Z' }])).find((c) => c.key === 'orphan_sms');
+    assert.equal(found.ok, false);
+    assert.equal(found.critical, false);
+    assert.match(found.detail, /2 ב-30 הדקות האחרונות [(]12:14, 12:21[)]/);
+    assert.equal((await run(() => [])).find((c) => c.key === 'orphan_sms').ok, true);
+    const failed = await run(() => { throw new Error('x'); });
+    assert.equal(failed.some((c) => c.key === 'orphan_sms'), false);
 });
 
 test('long messages are split under the Telegram limit', () => {
