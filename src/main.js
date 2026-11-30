@@ -52,6 +52,12 @@ async function handleAlerts(checks, state, nowMs) {
     state.checks ||= {};
     for (const c of checks) {
         const prev = (state.checks[c.key] ||= { fails: 0, alerted: false, lastAlertAt: 0 });
+        // eachTime: every failure is about new items since the previous run: alert at once, no "back to normal".
+        if (c.eachTime) {
+            if (!c.ok) await notifier.telegram(`${ICON.warn} התראה
+${c.name}: ${c.detail}`);
+            continue;
+        }
         if (!c.ok) {
             prev.fails++;
             const need = c.critical ? 1 : 2;
@@ -126,7 +132,9 @@ async function listen(state) {
 
 const now = new Date();
 const state = await db.getState('monitor');
-const checks = await runChecks({ env, db, now });
+const checks = await runChecks({ env, db, now, lastRunAt: state.lastRunAt });
+// Move the mark only after a successful read, so nothing is skipped.
+if (checks.some((c) => c.key === 'orphan_sms')) state.lastRunAt = now.getTime();
 await handleAlerts(checks, state, now.getTime());
 if (args.has('--force-daily')) state.lastDaily = null;
 await maybeReports(checks, state, now);

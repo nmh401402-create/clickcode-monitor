@@ -16,9 +16,9 @@ const clock = (iso) => {
  * Each check -> { key, name, ok, detail, critical }.  critical = immediate alert (Telegram + email).
  * Nothing here ever prints a code, a password or a key.
  */
-export async function runChecks({ env, db, now = new Date(), fetchImpl = fetch }) {
+export async function runChecks({ env, db, now = new Date(), fetchImpl = fetch, lastRunAt = null }) {
     const results = [];
-    const add = (key, name, ok, detail, critical = false) => results.push({ key, name, ok, detail, critical });
+    const add = (key, name, ok, detail, critical = false, extra = {}) => results.push({ key, name, ok, detail, critical, ...extra });
     const siteUrl = env.SITE_URL || 'https://clickcode.co.il';
     const apiUrl = (env.API_URL || 'https://clickcode.onrender.com').replace(/\/+$/, '');
 
@@ -82,10 +82,13 @@ export async function runChecks({ env, db, now = new Date(), fetchImpl = fetch }
 
     // 5b. Messages with no owner: saved, but in nobody's portal. Only times are read, never numbers or text.
     try {
-        const since = new Date(now.getTime() - 30 * 60_000).toISOString();
+        // GitHub often runs the schedule hours apart, so look back to the previous run (30 min to 24 h).
+        const backMs = Math.min(24 * 3600_000, Math.max(30 * 60_000, now.getTime() - (lastRunAt ?? now.getTime())));
+        const since = new Date(now.getTime() - backMs).toISOString();
+        const period = backMs <= 30 * 60_000 ? 'ב-30 הדקות האחרונות' : `מאז ${clock(since)}`;
         const rows = ownerlessSms(await db.select('sms_logs', `select=user_id,created_at&user_id=is.null&created_at=gte.${since}&order=created_at.desc`, { max: 200 }));
         const times = rows.slice(0, 5).map((r) => clock(r.created_at)).reverse().join(', ');
-        add('orphan_sms', 'הודעות שלא מופיעות באף פורטל', rows.length === 0, rows.length ? `${rows.length} ב-30 הדקות האחרונות (${rows.length > 5 ? 'האחרונות: ' : ''}${times}). כדאי לבדוק שהמספר / המייל מוגדרים נכון במוסד` : 'לא נמצאו ב-30 הדקות האחרונות');
+        add('orphan_sms', 'הודעות שלא מופיעות באף פורטל', rows.length === 0, rows.length ? `${rows.length} ${period} (${rows.length > 5 ? 'האחרונות: ' : ''}${times}). כדאי לבדוק שהמספר / המייל מוגדרים נכון במוסד` : `לא נמצאו ${period}`, false, { eachTime: true });
     } catch {
         // Not added on a failed read, so an open alert is not wrongly reported as fixed.
     }

@@ -88,7 +88,21 @@ test('the ownerless check alerts with times only, and stays silent when the read
     assert.equal(found.ok, false);
     assert.equal(found.critical, false);
     assert.match(found.detail, /2 ב-30 הדקות האחרונות [(]12:14, 12:21[)]/);
+    assert.equal(found.eachTime, true);
     assert.equal((await run(() => [])).find((c) => c.key === 'orphan_sms').ok, true);
+    // runs are often hours apart: look back to the previous run, but never more than 24 hours
+    const sinceOf = async (lastRunAt) => {
+        let query = '';
+        await runChecks({
+            env: {}, now: new Date('2026-11-11T10:30:00Z'), lastRunAt,
+            fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ status: 'ok', checks: {} }) }),
+            db: { select: async (_t, q) => { if (q.includes('user_id=is.null')) query = q; return []; } },
+        });
+        return query.match(/created_at=gte.([^&]+)/)[1];
+    };
+    assert.equal(await sinceOf(null), '2026-11-11T10:00:00.000Z');
+    assert.equal(await sinceOf(Date.parse('2026-11-11T03:00:00Z')), '2026-11-11T03:00:00.000Z');
+    assert.equal(await sinceOf(Date.parse('2026-11-01T00:00:00Z')), '2026-11-10T10:30:00.000Z');
     const failed = await run(() => { throw new Error('x'); });
     assert.equal(failed.some((c) => c.key === 'orphan_sms'), false);
 });
