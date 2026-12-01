@@ -19,6 +19,18 @@ export function israelParts(date = new Date()) {
     };
 }
 
+/**
+ * Date (Israel) of the latest report slot that already passed: every day at `hour`, or only on `weekday`.
+ * A run that comes after midnight (or a day late) still gets yesterday's key, so no report is lost.
+ */
+export function dueReportKey(now, hour, weekday = null) {
+    for (let back = 0; back <= 7 * 24; back++) {
+        const p = israelParts(new Date(now.getTime() - back * 3600_000));
+        if (p.hour >= hour && (!weekday || p.weekday === weekday)) return p.dateKey;
+    }
+    return null;
+}
+
 /** One row per real click (device + click time). A click is delivered if any request got a code. */
 export function groupClicks(events) {
     const map = new Map();

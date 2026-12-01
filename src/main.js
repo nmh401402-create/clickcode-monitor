@@ -2,7 +2,7 @@ import { createDb } from './db.js';
 import { runChecks } from './checks.js';
 import { createNotifier } from './notify.js';
 import { buildReport } from './report.js';
-import { israelParts } from './analysis.js';
+import { dueReportKey } from './analysis.js';
 
 const env = process.env;
 const args = new Set(process.argv.slice(2));
@@ -82,18 +82,19 @@ ${c.name}: ${c.detail}`);
 }
 
 async function maybeReports(checks, state, now) {
-    const p = israelParts(now);
-    if (p.hour >= 19 && state.lastDaily !== p.dateKey) {
+    const daily = dueReportKey(now, 19);
+    if (daily && state.lastDaily !== daily) {
         const text = await report('דוח יומי — 24 שעות אחרונות', 24, checks);
         await notifier.telegram(text);
-        await notifier.email(`ClickCode: דוח יומי ${p.dateKey}`, text);
-        state.lastDaily = p.dateKey;
+        await notifier.email(`ClickCode: דוח יומי ${daily}`, text);
+        state.lastDaily = daily;
     }
-    if (p.weekday === 'Thu' && p.hour >= 22 && state.lastWeekly !== p.dateKey) {
+    const weekly = dueReportKey(now, 22, 'Thu');
+    if (weekly && state.lastWeekly !== weekly) {
         const text = await report('דוח שבועי — 7 ימים אחרונים', 24 * 7, checks);
         await notifier.telegram(text);
-        await notifier.email(`ClickCode: דוח שבועי ${p.dateKey}`, text);
-        state.lastWeekly = p.dateKey;
+        await notifier.email(`ClickCode: דוח שבועי ${weekly}`, text);
+        state.lastWeekly = weekly;
     }
 }
 

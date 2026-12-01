@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyClick, groupClicks, providerSuspicion, silentClients, summarize } from './analysis.js';
+import { dueReportKey, classifyClick, groupClicks, providerSuspicion, silentClients, summarize } from './analysis.js';
 import { buildReport, splitMessage } from './report.js';
 import { runChecks } from './checks.js';
 
@@ -107,6 +107,17 @@ test('the ownerless check alerts with times only, and stays silent when the read
     assert.equal(await sinceOf(Date.parse('2026-11-01T00:00:00Z')), '2026-11-10T10:30:00.000Z');
     const failed = await run(() => { throw new Error('x'); });
     assert.equal(failed.some((c) => c.key === 'orphan_sms'), false);
+});
+
+test('a report whose hour passed is still due on a later run (after midnight, next day)', () => {
+    const at = (s) => new Date(s); // Israel is UTC+2 on these dates
+    assert.equal(dueReportKey(at('2026-11-30T17:00:00Z'), 19), '2026-11-30'); // 19:00
+    assert.equal(dueReportKey(at('2026-11-30T16:59:00Z'), 19), '2026-11-29'); // 18:59
+    assert.equal(dueReportKey(at('2026-12-01T00:32:00Z'), 19), '2026-11-30'); // 02:32 next day
+    // weekly = Thursday 22:00; a run on Thursday 21:50 must not lose it
+    assert.equal(dueReportKey(at('2026-11-26T19:50:00Z'), 22, 'Thu'), '2026-11-19');
+    assert.equal(dueReportKey(at('2026-11-27T02:25:00Z'), 22, 'Thu'), '2026-11-26');
+    assert.equal(dueReportKey(at('2026-12-01T09:00:00Z'), 22, 'Thu'), '2026-11-26');
 });
 
 test('long messages are split under the Telegram limit', () => {
