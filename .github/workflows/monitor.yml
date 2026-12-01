@@ -1,11 +1,12 @@
 name: clickcode-monitor
 
+# The monitor itself runs every 5 minutes in Supabase (see README).
+# This run is only a backup: it alerts if the Supabase monitor stopped.
 on:
   schedule:
-    - cron: '*/5 * * * *'   # GitHub may delay runs by a few minutes
+    - cron: '*/5 * * * *'   # in practice GitHub runs this hours apart
   workflow_dispatch: {}
 
-# Never two at once (the listener keeps one run busy for ~4 minutes)
 concurrency:
   group: monitor
   cancel-in-progress: false
@@ -16,14 +17,14 @@ permissions:
 jobs:
   monitor:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Run checks, reports and Telegram listener
-        run: node src/main.js
+      - name: Check that the Supabase monitor is alive
+        run: node src/main.js --watchdog
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
@@ -31,6 +32,3 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           ALERT_EMAIL_TO: ${{ secrets.ALERT_EMAIL_TO }}
-          API_URL: https://clickcode.onrender.com
-          SITE_URL: https://clickcode.co.il
-          LISTEN_SECONDS: '230'   # keeps listening for Telegram messages (only for a PUBLIC repo; use 0 for private)
