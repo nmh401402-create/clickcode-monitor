@@ -1,0 +1,3 @@
+[functions.monitor]
+# Telegram and the scheduler cannot send a Supabase login token. src/edge.js checks MONITOR_SECRET instead.
+verify_jwt = false

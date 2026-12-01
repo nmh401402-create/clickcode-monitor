@@ -16,7 +16,7 @@ const clock = (iso) => {
  * Each check -> { key, name, ok, detail, critical }.  critical = immediate alert (Telegram + email).
  * Nothing here ever prints a code, a password or a key.
  */
-export async function runChecks({ env, db, now = new Date(), fetchImpl = fetch, lastRunAt = null }) {
+export async function runChecks({ env, db, now = new Date(), fetchImpl = fetch, lastRunAt = null, silent: checkSilent = true }) {
     const results = [];
     const add = (key, name, ok, detail, critical = false, extra = {}) => results.push({ key, name, ok, detail, critical, ...extra });
     const siteUrl = env.SITE_URL || 'https://clickcode.co.il';
@@ -112,7 +112,7 @@ export async function runChecks({ env, db, now = new Date(), fetchImpl = fetch, 
     }
 
     // 7. Customer that suddenly stopped receiving codes
-    try {
+    if (checkSilent) try {
         const since = new Date(now.getTime() - 14 * 24 * 3600_000).toISOString();
         const clients = await db.select('clients', 'select=id,name,user_id,status');
         const sms = await db.select('sms_logs', `select=user_id,created_at&created_at=gte.${since}`, { max: 60000 });

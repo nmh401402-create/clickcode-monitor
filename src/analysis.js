@@ -4,12 +4,15 @@ const PENDING_MS = 3 * 60_000; // a click this recent may still get its code
 export const ABANDON_MS = 10_000; // the person left within this long: not a system failure
 const LEFT_MARGIN_MS = 5_000; // the browser retries within ~1s; a message later than this found nobody asking
 
+// Built once: creating a formatter is expensive, and the Edge Function has a small CPU budget.
+const ISRAEL_FORMAT = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Jerusalem',
+    year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', weekday: 'short', hourCycle: 'h23',
+});
+
 export function israelParts(date = new Date()) {
-    const f = new Intl.DateTimeFormat('en-GB', {
-        timeZone: 'Asia/Jerusalem',
-        year: 'numeric', month: '2-digit', day: '2-digit',
-        hour: '2-digit', minute: '2-digit', weekday: 'short', hourCycle: 'h23',
-    });
+    const f = ISRAEL_FORMAT;
     const p = Object.fromEntries(f.formatToParts(date).map((x) => [x.type, x.value]));
     return {
         dateKey: `${p.year}-${p.month}-${p.day}`,
@@ -112,16 +115,18 @@ export function silentClients(clients, smsLogs, now = new Date()) {
     if (!['Mon', 'Tue', 'Wed', 'Thu'].includes(israelParts(now).weekday)) return [];
     const nowMs = now.getTime();
     const out = [];
+    // One pass over the messages (not one per customer).
+    const counts = new Map();
+    for (const s of smsLogs) {
+        const age = nowMs - Date.parse(s.created_at);
+        const n = counts.get(s.user_id) || { before: 0, last24: 0 };
+        if (age <= 24 * 3600_000) n.last24++;
+        else if (age <= 14 * 24 * 3600_000) n.before++;
+        counts.set(s.user_id, n);
+    }
     for (const c of clients) {
         if (!c.user_id || (c.status && c.status !== 'active')) continue;
-        let before = 0;
-        let last24 = 0;
-        for (const s of smsLogs) {
-            if (s.user_id !== c.user_id) continue;
-            const age = nowMs - Date.parse(s.created_at);
-            if (age <= 24 * 3600_000) last24++;
-            else if (age <= 14 * 24 * 3600_000) before++;
-        }
+        const { before, last24 } = counts.get(c.user_id) || { before: 0, last24: 0 };
         if (before >= 10 && last24 === 0) out.push({ id: c.id, name: c.name, previous: before });
     }
     return out;

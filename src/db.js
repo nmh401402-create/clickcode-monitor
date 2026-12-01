@@ -19,10 +19,15 @@ export function createDb(url, serviceKey, fetchImpl = fetch) {
         return out;
     }
 
+    /** Throws when the table cannot be read. */
+    async function readState(key) {
+        const rows = await select('monitor_state', `key=eq.${encodeURIComponent(key)}&select=value`, { max: 1 });
+        return rows[0]?.value ?? {};
+    }
+
     async function getState(key) {
         try {
-            const rows = await select('monitor_state', `key=eq.${encodeURIComponent(key)}&select=value`, { max: 1 });
-            return rows[0]?.value ?? {};
+            return await readState(key);
         } catch {
             return {};
         }
@@ -38,5 +43,5 @@ export function createDb(url, serviceKey, fetchImpl = fetch) {
         if (!res.ok) throw new Error(`monitor_state write: HTTP ${res.status}`);
     }
 
-    return { select, getState, setState };
+    return { select, readState, getState, setState };
 }
