@@ -80,18 +80,20 @@ export async function runChecks({ env, db, now = new Date(), fetchImpl = fetch, 
         add('webhook', 'הודעות נכנסות (וובהוק/מייל)', true, `לא נבדק (${e.message})`);
     }
 
-    // 5b. Messages with no owner: saved, but in nobody's portal. Only times are read, never numbers or text.
+    // 5b. Messages WITH A CODE and no owner: saved, but in nobody's portal. Ads without a code are ignored.
+    // Only times are read, never numbers, text or the codes (the code is only used as a filter).
     try {
         // Exactly from the previous run (up to 24 h), so each message is alerted once however far apart runs are.
         // Without a previous run (first run, or the "status now" button): the last 30 minutes.
         const backMs = lastRunAt ? Math.min(24 * 3600_000, now.getTime() - lastRunAt) : 30 * 60_000;
         const since = new Date(now.getTime() - backMs).toISOString();
         const period = lastRunAt ? `מאז ${clock(since)}` : 'ב-30 הדקות האחרונות';
-        const rows = ownerlessSms(await db.select('sms_logs', `select=user_id,created_at&user_id=is.null&created_at=gte.${since}&order=created_at.desc`, { max: 200 }));
+        const rows = ownerlessSms(await db.select('sms_logs', `select=user_id,created_at&user_id=is.null&otp_code=not.is.null&otp_code=neq.&created_at=gte.${since}&order=created_at.desc`, { max: 200 }));
         const times = rows.slice(0, 5).map((r) => clock(r.created_at)).reverse().join(', ');
         add('orphan_sms', 'הודעות שלא מופיעות באף פורטל', rows.length === 0, rows.length ? `${rows.length} ${period} (${rows.length > 5 ? 'האחרונות: ' : ''}${times}). כדאי לבדוק שהמספר / המייל מוגדרים נכון במוסד` : `לא נמצאו ${period}`, false, { eachTime: true });
-    } catch {
-        // Not added on a failed read, so an open alert is not wrongly reported as fixed.
+    } catch (e) {
+        // Not added on a failed read, so an open alert is not wrongly reported as fixed. Logged (no data in it).
+        console.error('ownerless-message check failed:', e.message);
     }
 
     // 6. Code timing from otp_events (needs migration 26 + new server)

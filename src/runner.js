@@ -22,13 +22,15 @@ export function statusLines(checks) {
 export function createRunner({ env, db, notifier, fetchImpl = fetch }) {
     async function loadData(hours, now) {
         const since = new Date(now - hours * 3600_000).toISOString();
-        const [events, smsLogs, clients, devices] = await Promise.all([
+        const [events, smsLogs, clients, devices, ownerless] = await Promise.all([
             db.select('otp_events', `select=*&created_at=gte.${since}`).catch(() => []),
             db.select('sms_logs', `select=user_id,created_at&created_at=gte.${since}`, { max: 60000 }),
             db.select('clients', 'select=id,name,user_id,status'),
             db.select('device_tokens', 'select=id,device_name'),
+            // Messages with a code and no owner (only the count is used).
+            db.select('sms_logs', `select=created_at&user_id=is.null&otp_code=not.is.null&otp_code=neq.&created_at=gte.${since}`, { max: 1000 }).catch(() => []),
         ]);
-        return { events, smsLogs, clients, devices };
+        return { events, smsLogs, clients, devices, ownerless: ownerless.length };
     }
 
     async function report(title, hours, checks) {

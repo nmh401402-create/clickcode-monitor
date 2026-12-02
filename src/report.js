@@ -1,4 +1,4 @@
-import { israelParts, summarize, ownerlessSms } from './analysis.js';
+import { israelParts, summarize } from './analysis.js';
 
 const sec = (ms) => (ms == null ? '—' : `${Math.round(ms / 1000)} שניות`);
 const BAD = ['arrived_not_delivered', 'not_arrived', 'arrived_after_left']; // real failures: no code was handed over
@@ -22,7 +22,7 @@ function hourOf(iso) {
  * Never contains codes, phone numbers or message text.
  * Devices/people are shown only by the name stored in device_tokens.device_name.
  */
-export function buildReport({ title, events, smsLogs, clients, devices, checks, now = Date.now() }) {
+export function buildReport({ title, events, smsLogs, clients, devices, checks, ownerless = 0, now = Date.now() }) {
     const s = summarize({ events, smsLogs, now });
     const lines = [`📊 ${title}`, ''];
 
@@ -33,7 +33,7 @@ export function buildReport({ title, events, smsLogs, clients, devices, checks, 
         lines.push('');
     }
 
-    const orphans = ownerlessSms(smsLogs).length;
+    const orphans = ownerless; // messages with a code and no owner
     const orphanLine = `👻 הגיעו ולא מופיעות באף פורטל: ${orphans}`;
 
     if (!events.length) {

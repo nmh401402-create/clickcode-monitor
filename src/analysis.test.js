@@ -63,10 +63,11 @@ test('report has counts, per-client lines, and never contains codes or phone num
 
 test('ownerless messages are counted in the report, only when there are any', () => {
     const base = { title: 't', events: [ev({})], clients: [], devices: [], checks: [], now: T0 + 900_000 };
-    const withOrphans = buildReport({ ...base, smsLogs: [{ user_id: null, created_at: iso(T0) }, { user_id: 'u1', created_at: iso(T0) }] });
-    assert.match(withOrphans, /לא מופיעות באף פורטל: 1/);
-    assert.match(buildReport({ ...base, events: [], smsLogs: [{ user_id: null, created_at: iso(T0) }] }), /לא מופיעות באף פורטל: 1/);
-    assert.doesNotMatch(buildReport({ ...base, smsLogs: [{ user_id: 'u1', created_at: iso(T0) }] }), /לא מופיעות באף פורטל/);
+    const smsLogs = [{ user_id: null, created_at: iso(T0) }, { user_id: 'u1', created_at: iso(T0) }];
+    assert.match(buildReport({ ...base, smsLogs, ownerless: 1 }), /לא מופיעות באף פורטל: 1/);
+    assert.match(buildReport({ ...base, events: [], smsLogs, ownerless: 2 }), /לא מופיעות באף פורטל: 2/);
+    // ads without a code are not counted: the count comes from the filtered query, not from every ownerless row
+    assert.doesNotMatch(buildReport({ ...base, smsLogs }), /לא מופיעות באף פורטל/);
 });
 
 test('the ownerless check alerts with times only, and stays silent when the read fails', async () => {
@@ -78,7 +79,9 @@ test('the ownerless check alerts with times only, and stays silent when the read
             db: {
                 select: async (table, query) => {
                     if (!query.includes('user_id=is.null')) return [];
-                    assert.equal(query.includes('otp_code'), false);
+                    // only rows that have a code, and the code itself is never selected
+                    assert.ok(query.includes('otp_code=not.is.null') && query.includes('otp_code=neq.'));
+                    assert.ok(!/select=[^&]*otp_code/.test(query));
                     assert.equal(query.includes('virtual_number'), false);
                     return orphanRows();
                 },
